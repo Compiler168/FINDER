@@ -384,19 +384,6 @@ export function AuthPage() {
               )}
             </form>
           )}
-
-          <div className="pt-4 border-t border-[#C8D6E5] text-center">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('admin');
-                setError('');
-              }}
-              className="text-xs font-medium text-[#60748E] hover:text-[#1D4ED8] transition-colors"
-            >
-              Authorized Administrator Sign In
-            </button>
-          </div>
         </div>
 
         <div className="lg:col-span-5 space-y-4">

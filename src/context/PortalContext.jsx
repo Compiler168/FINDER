@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useMemo, useCallback, useEffect } from 'react';
 import {
   INITIAL_CATEGORIES,
   INITIAL_COMPANIES,
@@ -13,10 +13,18 @@ import { computeJobMatch } from '../utils/aiMatcher';
 
 const PortalContext = createContext(null);
 
+function isAdminEntryRoute() {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.location.hash === '#admin' ||
+    window.location.pathname.replace(/\/+$/, '') === '/admin'
+  );
+}
+
 export function PortalProvider({ children }) {
   // Navigation & UI State
-  const [activePage, setActivePage] = useState('home');
-  const [authMode, setAuthMode] = useState('login');
+  const [activePage, setActivePage] = useState(() => (isAdminEntryRoute() ? 'auth' : 'home'));
+  const [authMode, setAuthMode] = useState(() => (isAdminEntryRoute() ? 'admin' : 'login'));
   const [selectedJobId, setSelectedJobId] = useState(null);
   const [selectedCompanyId, setSelectedCompanyId] = useState(null);
   const [searchPrefill, setSearchPrefill] = useState({ query: '', location: '', category: '' });
@@ -39,6 +47,18 @@ export function PortalProvider({ children }) {
     () => users.find((u) => u.id === currentUserId) || null,
     [users, currentUserId]
   );
+
+  // Support dedicated direct admin portal entry (/admin or #admin) without public links
+  useEffect(() => {
+    const syncAdminRoute = () => {
+      if (isAdminEntryRoute()) {
+        setAuthMode('admin');
+        setActivePage('auth');
+      }
+    };
+    window.addEventListener('hashchange', syncAdminRoute);
+    return () => window.removeEventListener('hashchange', syncAdminRoute);
+  }, []);
 
   // Toast helper
   const addToast = useCallback((message, type = 'success') => {

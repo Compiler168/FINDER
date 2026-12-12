@@ -131,11 +131,13 @@ export function CompanyDetailPage() {
             background: `linear-gradient(120deg, ${company.accent}44, #0F1E36 65%, rgba(6, 182, 212, 0.2))`,
           }}
         />
-        <div className="px-6 sm:px-8 pb-8 -mt-10 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div className="flex items-end gap-4">
-              <CompanyAvatar company={company} size="xl" />
-              <div className="pb-1">
+        <div className="px-6 sm:px-8 pt-4 pb-8 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+              <div className="-mt-14 shrink-0 self-start rounded-2xl ring-4 ring-[#F6F9FC] shadow-md">
+                <CompanyAvatar company={company} size="xl" />
+              </div>
+              <div className="pt-1 sm:pt-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F1E36]">
                     {company.name}
