@@ -276,6 +276,16 @@ describe('Finder Backend Integration & Security Suite', () => {
     assert.equal(seekerNotifs.status, 200);
     assert.ok(seekerNotifs.data.notifications.some((n) => n.title.includes('Shortlisted')));
 
+    // Admin can also approve/advance candidate application to Hired end-to-end
+    const adminApproveApp = await api(`/api/applications/${createdApplicationId}/status`, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { status: 'Hired', interviewNote: 'Approved by Platform Admin' },
+    });
+    assert.equal(adminApproveApp.status, 200);
+    assert.equal(adminApproveApp.data.application.status, 'Hired');
+    assert.equal(adminApproveApp.data.application.interviewNote, 'Approved by Platform Admin');
+
     // Withdraw application cleanly
     const withdrawRes = await api(`/api/applications/${createdApplicationId}`, {
       method: 'DELETE',
