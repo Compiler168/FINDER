@@ -17,6 +17,8 @@ export function AuthPage() {
     loginWithEmail,
     registerAccount,
     switchDemoRole,
+    forgotPassword,
+    resetPassword,
     addToast,
     authMode,
     setAuthMode,
@@ -32,37 +34,73 @@ export function AuthPage() {
   const [headline, setHeadline] = useState('');
   const [error, setError] = useState('');
   const [resetSent, setResetSent] = useState(false);
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
     if (!email.trim() || !password.trim()) {
       setError('Please enter your email and password.');
       return;
     }
-    const res = loginWithEmail(email);
+    setSubmitting(true);
+    const res = await loginWithEmail(email, password);
+    setSubmitting(false);
     if (!res.ok) setError(res.error);
   };
 
-  const handleRegister = (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
     setError('');
     if (!name.trim() || !email.trim() || password.length < 6) {
       setError('Please fill all required fields (password minimum 6 characters).');
       return;
     }
-    const res = registerAccount({ name, email, role, companyName, headline });
+    setSubmitting(true);
+    const res = await registerAccount({ name, email, password, role, companyName, headline });
+    setSubmitting(false);
     if (!res.ok) setError(res.error);
   };
 
-  const handleReset = (e) => {
+  const handleReset = async (e) => {
     e.preventDefault();
-    if (!email.trim()) {
-      setError('Please enter your registered email address.');
+    setError('');
+    if (!resetSent) {
+      if (!email.trim()) {
+        setError('Please enter your registered email address.');
+        return;
+      }
+      setSubmitting(true);
+      const res = await forgotPassword(email);
+      setSubmitting(false);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setResetSent(true);
+      if (res.resetToken) setResetToken(res.resetToken);
+      addToast(res.message || `Password reset instructions sent to ${email}`, 'info');
       return;
     }
-    setResetSent(true);
-    addToast(`Password reset instructions sent to ${email}`, 'info');
+
+    if (!resetToken.trim() || newPassword.length < 6) {
+      setError('Please enter your reset token and a new password (min 6 characters).');
+      return;
+    }
+    setSubmitting(true);
+    const res = await resetPassword(resetToken, newPassword);
+    setSubmitting(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    addToast(res.message, 'success');
+    setResetSent(false);
+    setResetToken('');
+    setNewPassword('');
+    setMode('login');
   };
 
   if (mode === 'admin') {
@@ -88,10 +126,16 @@ export function AuthPage() {
           )}
 
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               setError('');
-              const res = loginWithEmail(email || 'admin@finder.dev');
+              if (!email.trim() || !password.trim()) {
+                setError('Please enter your administrator email and password.');
+                return;
+              }
+              setSubmitting(true);
+              const res = await loginWithEmail(email, password);
+              setSubmitting(false);
               if (!res.ok) setError(res.error);
             }}
             className="space-y-3.5"
@@ -359,14 +403,34 @@ export function AuthPage() {
               </div>
 
               {resetSent ? (
-                <div className="rounded-xl bg-[#D6EFEA] border border-[#82CCC4] p-4 flex items-start gap-3 text-sm text-[#0F1E36]">
-                  <CheckCircle2 className="h-5 w-5 text-[#0D9488] shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold">Reset link sent</p>
-                    <p className="text-xs text-[#3B4F6B] mt-1">
-                      Please check <span className="font-mono">{email}</span> for next steps.
-                    </p>
+                <div className="space-y-3">
+                  <div className="rounded-xl bg-[#D6EFEA] border border-[#82CCC4] p-4 flex items-start gap-3 text-sm text-[#0F1E36]">
+                    <CheckCircle2 className="h-5 w-5 text-[#0D9488] shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold">Recovery token issued</p>
+                      <p className="text-xs text-[#3B4F6B] mt-1">
+                        Enter the recovery token for <span className="font-mono">{email}</span> and
+                        choose a new password.
+                      </p>
+                    </div>
                   </div>
+                  <input
+                    type="text"
+                    value={resetToken}
+                    onChange={(e) => setResetToken(e.target.value)}
+                    placeholder="Recovery token"
+                    className="input-field font-mono text-xs"
+                  />
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="New password (min 6 characters)"
+                    className="input-field"
+                  />
+                  <button type="submit" disabled={submitting} className="btn-primary w-full py-3">
+                    {submitting ? 'Updating Password...' : 'Update Password'}
+                  </button>
                 </div>
               ) : (
                 <>
@@ -377,8 +441,8 @@ export function AuthPage() {
                     placeholder="Enter your registered email"
                     className="input-field"
                   />
-                  <button type="submit" className="btn-primary w-full py-3">
-                    Send Recovery Link
+                  <button type="submit" disabled={submitting} className="btn-primary w-full py-3">
+                    {submitting ? 'Sending...' : 'Send Recovery Link'}
                   </button>
                 </>
               )}

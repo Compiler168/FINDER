@@ -1,17 +1,23 @@
 import React, { createContext, useContext, useState, useMemo, useCallback, useEffect } from 'react';
-import {
-  INITIAL_CATEGORIES,
-  INITIAL_COMPANIES,
-  INITIAL_USERS,
-  INITIAL_JOBS,
-  INITIAL_APPLICATIONS,
-  INITIAL_SAVED_JOB_IDS,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_REPORTS,
-} from '../data/mockData';
 import { computeJobMatch } from '../utils/aiMatcher';
+import { apiRequest, getStoredToken, setStoredToken } from '../services/api';
 
 const PortalContext = createContext(null);
+
+const GUEST_SHOWCASE_SKILLS = [
+  'React.js',
+  'Tailwind CSS',
+  'JavaScript',
+  'TypeScript',
+  'HTML5',
+  'CSS3',
+  'Git',
+  'REST APIs',
+  'Figma',
+];
+
+const GUEST_SHOWCASE_SUMMARY =
+  'Frontend Engineer & React.js Developer building accessible, responsive web applications.';
 
 function isAdminEntryRoute() {
   if (typeof window === 'undefined') return false;
@@ -29,24 +35,120 @@ export function PortalProvider({ children }) {
   const [selectedCompanyId, setSelectedCompanyId] = useState(null);
   const [searchPrefill, setSearchPrefill] = useState({ query: '', location: '', category: '' });
   const [toasts, setToasts] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // Core Entities (Frontend-only reactive state)
-  const [users, setUsers] = useState(INITIAL_USERS);
-  const [companies, setCompanies] = useState(INITIAL_COMPANIES);
-  const [categories, setCategories] = useState(INITIAL_CATEGORIES);
-  const [jobs, setJobs] = useState(INITIAL_JOBS);
-  const [applications, setApplications] = useState(INITIAL_APPLICATIONS);
-  const [savedJobIds, setSavedJobIds] = useState(INITIAL_SAVED_JOB_IDS);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
-  const [reports, setReports] = useState(INITIAL_REPORTS);
+  // Core Entities (Backed by Express + MongoDB REST APIs)
+  const [users, setUsers] = useState([]);
+  const [companies, setCompanies] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [jobs, setJobs] = useState([]);
+  const [applications, setApplications] = useState([]);
+  const [savedJobIds, setSavedJobIds] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [reports, setReports] = useState([]);
 
-  // Auth State (null = clean public website visitor by default)
-  const [currentUserId, setCurrentUserId] = useState(null);
+  // Authenticated User State (null = public visitor)
+  const [currentUser, setCurrentUser] = useState(null);
 
-  const currentUser = useMemo(
-    () => users.find((u) => u.id === currentUserId) || null,
-    [users, currentUserId]
-  );
+  const addToast = useCallback((message, type = 'success') => {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev, { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3800);
+  }, []);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const loadPublicCatalog = useCallback(async () => {
+    const [jobsRes, compRes, catRes] = await Promise.all([
+      apiRequest('/api/jobs?limit=100'),
+      apiRequest('/api/companies'),
+      apiRequest('/api/categories'),
+    ]);
+    setJobs(jobsRes.jobs || []);
+    setCompanies(compRes.companies || []);
+    setCategories(catRes.categories || []);
+  }, []);
+
+  const hydrateRoleData = useCallback(async (user) => {
+    if (!user) return;
+    if (user.role === 'seeker') {
+      const [appsRes, savedRes, notifRes, jobsRes] = await Promise.all([
+        apiRequest('/api/applications/mine'),
+        apiRequest('/api/saved-jobs'),
+        apiRequest('/api/notifications'),
+        apiRequest('/api/jobs?limit=100'),
+      ]);
+      setApplications(appsRes.applications || []);
+      setSavedJobIds(savedRes.savedJobIds || []);
+      setNotifications(notifRes.notifications || []);
+      setJobs(jobsRes.jobs || []);
+      setUsers([user]);
+      setReports([]);
+    } else if (user.role === 'employer') {
+      const [jobsRes, empAppsRes, notifRes, compRes] = await Promise.all([
+        apiRequest('/api/jobs?limit=100'),
+        apiRequest('/api/applications/employer'),
+        apiRequest('/api/notifications'),
+        apiRequest('/api/companies'),
+      ]);
+      setJobs(jobsRes.jobs || []);
+      setApplications(empAppsRes.applications || []);
+      setUsers(empAppsRes.candidates || []);
+      setNotifications(notifRes.notifications || []);
+      setCompanies(compRes.companies || []);
+      setSavedJobIds([]);
+      setReports([]);
+    } else if (user.role === 'admin') {
+      const [overviewRes, notifRes] = await Promise.all([
+        apiRequest('/api/admin/overview'),
+        apiRequest('/api/notifications'),
+      ]);
+      setUsers(overviewRes.users || []);
+      setCompanies(overviewRes.companies || []);
+      setJobs(overviewRes.jobs || []);
+      setApplications(overviewRes.applications || []);
+      setCategories(overviewRes.categories || []);
+      setReports(overviewRes.reports || []);
+      setNotifications(notifRes.notifications || []);
+      setSavedJobIds([]);
+    }
+  }, []);
+
+  // Bootstrap public data + restore authenticated session on initial load
+  useEffect(() => {
+    let active = true;
+    async function init() {
+      try {
+        await loadPublicCatalog();
+        const token = getStoredToken();
+        if (token) {
+          try {
+            const meRes = await apiRequest('/api/auth/me');
+            if (!active) return;
+            setCurrentUser(meRes.user);
+            await hydrateRoleData(meRes.user);
+          } catch {
+            setStoredToken('');
+            if (active) setCurrentUser(null);
+          }
+        }
+      } catch (err) {
+        if (active) {
+          addToast(err.message || 'Unable to connect to Finder backend API.', 'error');
+        }
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, [loadPublicCatalog, hydrateRoleData, addToast]);
 
   // Support dedicated direct admin portal entry (/admin or #admin) without public links
   useEffect(() => {
@@ -60,19 +162,6 @@ export function PortalProvider({ children }) {
     return () => window.removeEventListener('hashchange', syncAdminRoute);
   }, []);
 
-  // Toast helper
-  const addToast = useCallback((message, type = 'success') => {
-    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3800);
-  }, []);
-
-  const dismissToast = useCallback((id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
   // Navigation helpers
   const navigate = useCallback((page, options = {}) => {
     if (options.jobId !== undefined) setSelectedJobId(options.jobId);
@@ -84,405 +173,416 @@ export function PortalProvider({ children }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  // Demo role switcher + standard Auth actions
-  const switchDemoRole = useCallback(
-    (role) => {
-      if (role === 'guest') {
-        setCurrentUserId(null);
-        setActivePage('home');
-        addToast('Viewing as public visitor', 'info');
-        return;
-      }
-      const target = users.find((u) => u.role === role && u.status === 'Active');
-      if (target) {
-        setCurrentUserId(target.id);
-        if (role === 'seeker') setActivePage('seeker-dashboard');
-        if (role === 'employer') setActivePage('employer-dashboard');
-        if (role === 'admin') setActivePage('admin-dashboard');
-        addToast(`Signed in as ${target.name} (${role})`, 'success');
-      }
-    },
-    [users, addToast]
-  );
-
+  // Auth Actions (JWT + MongoDB)
   const loginWithEmail = useCallback(
-    (email) => {
-      const found = users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
-      if (!found) {
-        return { ok: false, error: 'No account found with that email address.' };
+    async (email, password) => {
+      try {
+        const res = await apiRequest('/api/auth/login', {
+          method: 'POST',
+          body: { email, password },
+        });
+        setStoredToken(res.token);
+        setCurrentUser(res.user);
+        await hydrateRoleData(res.user);
+
+        if (res.user.role === 'seeker') setActivePage('seeker-dashboard');
+        else if (res.user.role === 'employer') setActivePage('employer-dashboard');
+        else if (res.user.role === 'admin') setActivePage('admin-dashboard');
+
+        addToast(`Welcome back, ${res.user.name}!`, 'success');
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err.message };
       }
-      if (found.status === 'Suspended') {
-        return { ok: false, error: 'This account has been suspended by an administrator.' };
-      }
-      setCurrentUserId(found.id);
-      if (found.role === 'seeker') setActivePage('seeker-dashboard');
-      else if (found.role === 'employer') setActivePage('employer-dashboard');
-      else if (found.role === 'admin') setActivePage('admin-dashboard');
-      addToast(`Welcome back, ${found.name}!`, 'success');
-      return { ok: true };
     },
-    [users, addToast]
+    [hydrateRoleData, addToast]
   );
 
   const registerAccount = useCallback(
-    ({ name, email, role, companyName, headline }) => {
-      const exists = users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase());
-      if (exists) {
-        return { ok: false, error: 'An account with this email already exists.' };
+    async ({ name, email, password, role, companyName, headline }) => {
+      try {
+        const res = await apiRequest('/api/auth/register', {
+          method: 'POST',
+          body: { name, email, password, role, companyName, headline },
+        });
+        setStoredToken(res.token);
+        setCurrentUser(res.user);
+        if (res.company) {
+          setCompanies((prev) => [res.company, ...prev]);
+        }
+        await hydrateRoleData(res.user);
+        setActivePage(res.user.role === 'employer' ? 'employer-dashboard' : 'seeker-dashboard');
+        addToast('Account created successfully!', 'success');
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err.message };
       }
-      const initials = name
-        .split(' ')
-        .map((p) => p[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 2);
-
-      const newUserId = `user-${Date.now()}`;
-      let newCompanyId = undefined;
-
-      if (role === 'employer') {
-        newCompanyId = `comp-${Date.now()}`;
-        const cName = companyName?.trim() || `${name}'s Company`;
-        const cInitials = cName
-          .split(' ')
-          .map((w) => w[0])
-          .join('')
-          .toUpperCase()
-          .slice(0, 2);
-        setCompanies((prev) => [
-          {
-            id: newCompanyId,
-            name: cName,
-            tagline: 'Growing team hiring via Finder',
-            industry: 'Technology',
-            location: 'Lahore, Pakistan',
-            size: '10–50 employees',
-            founded: '2026',
-            website: 'https://example.com',
-            verified: false,
-            accent: '#0D9488',
-            initials: cInitials || 'CO',
-            ownerId: newUserId,
-            about: `${cName} joined Finder to discover top talent across engineering, design, and operations.`,
-          },
-          ...prev,
-        ]);
-      }
-
-      const newUser = {
-        id: newUserId,
-        name: name.trim(),
-        email: email.trim(),
-        role,
-        status: 'Active',
-        joinedAt: new Date().toISOString().slice(0, 10),
-        avatarInitials: initials || 'US',
-        headline: headline?.trim() || (role === 'employer' ? 'Hiring Manager' : 'Job Seeker'),
-        location: 'Pakistan',
-        skills: role === 'seeker' ? ['JavaScript', 'React.js', 'Communication'] : [],
-        education: [],
-        experience: [],
-        projects: [],
-        companyId: newCompanyId,
-      };
-
-      setUsers((prev) => [newUser, ...prev]);
-      setCurrentUserId(newUserId);
-      setActivePage(role === 'employer' ? 'employer-dashboard' : 'seeker-dashboard');
-      addToast('Account created successfully!', 'success');
-      return { ok: true };
     },
-    [users, addToast]
+    [hydrateRoleData, addToast]
   );
 
-  const logout = useCallback(() => {
-    setCurrentUserId(null);
+  const logout = useCallback(async () => {
+    try {
+      if (getStoredToken()) {
+        await apiRequest('/api/auth/logout', { method: 'POST' });
+      }
+    } catch {
+      // Clear local session regardless of server response
+    }
+    setStoredToken('');
+    setCurrentUser(null);
+    setApplications([]);
+    setSavedJobIds([]);
+    setNotifications([]);
+    setReports([]);
+    setUsers([]);
     setActivePage('home');
+    try {
+      await loadPublicCatalog();
+    } catch {
+      // Keep existing public catalog if refresh fails
+    }
     addToast('Signed out cleanly', 'info');
-  }, [addToast]);
+  }, [loadPublicCatalog, addToast]);
 
-  // Notifications helper
-  const pushNotification = useCallback((notif) => {
-    setNotifications((prev) => [
-      {
-        id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-        time: 'Just now',
-        read: false,
-        ...notif,
-      },
-      ...prev,
-    ]);
+  const switchDemoRole = useCallback(
+    async (role) => {
+      if (role === 'guest') {
+        await logout();
+        addToast('Viewing as public visitor', 'info');
+        return { ok: true };
+      }
+      try {
+        const res = await apiRequest('/api/auth/demo', {
+          method: 'POST',
+          body: { role },
+        });
+        setStoredToken(res.token);
+        setCurrentUser(res.user);
+        await hydrateRoleData(res.user);
+        if (role === 'seeker') setActivePage('seeker-dashboard');
+        if (role === 'employer') setActivePage('employer-dashboard');
+        if (role === 'admin') setActivePage('admin-dashboard');
+        addToast(`Signed in as ${res.user.name} (${role})`, 'success');
+        return { ok: true };
+      } catch (err) {
+        addToast(err.message, 'error');
+        return { ok: false, error: err.message };
+      }
+    },
+    [logout, hydrateRoleData, addToast]
+  );
+
+  const forgotPassword = useCallback(async (email) => {
+    try {
+      const res = await apiRequest('/api/auth/forgot-password', {
+        method: 'POST',
+        body: { email },
+      });
+      return { ok: true, message: res.message, resetToken: res.resetToken };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  }, []);
+
+  const resetPassword = useCallback(async (token, newPassword) => {
+    try {
+      const res = await apiRequest('/api/auth/reset-password', {
+        method: 'POST',
+        body: { token, newPassword },
+      });
+      return { ok: true, message: res.message };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
   }, []);
 
   // Job Seeker Actions
   const toggleSaveJob = useCallback(
-    (jobId) => {
+    async (jobId) => {
       if (!currentUser) {
         addToast('Please sign in as a Job Seeker to save jobs.', 'warning');
         setActivePage('auth');
         return;
       }
-      setSavedJobIds((prev) => {
-        const exists = prev.includes(jobId);
-        addToast(exists ? 'Removed from saved jobs' : 'Saved job to your shortlist', exists ? 'info' : 'success');
-        return exists ? prev.filter((id) => id !== jobId) : [jobId, ...prev];
-      });
+      try {
+        const res = await apiRequest(`/api/saved-jobs/${jobId}/toggle`, { method: 'POST' });
+        setSavedJobIds(res.savedJobIds || []);
+        addToast(
+          res.saved ? 'Saved job to your shortlist' : 'Removed from saved jobs',
+          res.saved ? 'success' : 'info'
+        );
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
     },
     [currentUser, addToast]
   );
 
   const applyToJob = useCallback(
-    (jobId, coverNote) => {
+    async (jobId, coverNote) => {
       if (!currentUser || currentUser.role !== 'seeker') {
         addToast('Sign in with a Job Seeker account to apply.', 'warning');
         setActivePage('auth');
         return false;
       }
-      const alreadyApplied = applications.some(
-        (a) => a.jobId === jobId && a.applicantId === currentUser.id
-      );
-      if (alreadyApplied) {
-        addToast('You have already applied to this position.', 'info');
+      try {
+        const res = await apiRequest('/api/applications', {
+          method: 'POST',
+          body: { jobId, coverNote },
+        });
+        setApplications((prev) => [res.application, ...prev]);
+        setJobs((prev) =>
+          prev.map((j) => (j.id === jobId ? { ...j, applicantsCount: j.applicantsCount + 1 } : j))
+        );
+        const job = jobs.find((j) => j.id === jobId);
+        const company = companies.find((c) => c.id === job?.companyId);
+        addToast(`Application submitted to ${company?.name || 'employer'}!`, 'success');
+        return true;
+      } catch (err) {
+        addToast(err.message, 'error');
         return false;
       }
-      const job = jobs.find((j) => j.id === jobId);
-      const company = companies.find((c) => c.id === job?.companyId);
-
-      const newApp = {
-        id: `app-${Date.now()}`,
-        jobId,
-        applicantId: currentUser.id,
-        status: 'Pending',
-        appliedAt: new Date().toISOString().slice(0, 10),
-        updatedAt: new Date().toISOString().slice(0, 10),
-        coverNote: coverNote?.trim() || 'Submitted via Finder One-Click Apply with attached CV.',
-      };
-
-      setApplications((prev) => [newApp, ...prev]);
-      setJobs((prev) =>
-        prev.map((j) => (j.id === jobId ? { ...j, applicantsCount: j.applicantsCount + 1 } : j))
-      );
-      if (company?.ownerId) {
-        pushNotification({
-          role: 'employer',
-          userId: company.ownerId,
-          type: 'applicant',
-          title: `New Applicant for ${job?.title}`,
-          message: `${currentUser.name} submitted an application.`,
-        });
-      }
-      addToast(`Application submitted to ${company?.name || 'employer'}!`, 'success');
-      return true;
     },
-    [currentUser, applications, jobs, companies, pushNotification, addToast]
+    [currentUser, jobs, companies, addToast]
   );
 
   const withdrawApplication = useCallback(
-    (appId) => {
-      setApplications((prev) => prev.filter((a) => a.id !== appId));
-      addToast('Application withdrawn', 'info');
+    async (appId) => {
+      try {
+        const target = applications.find((a) => a.id === appId);
+        await apiRequest(`/api/applications/${appId}`, { method: 'DELETE' });
+        setApplications((prev) => prev.filter((a) => a.id !== appId));
+        if (target) {
+          setJobs((prev) =>
+            prev.map((j) =>
+              j.id === target.jobId
+                ? { ...j, applicantsCount: Math.max(0, j.applicantsCount - 1) }
+                : j
+            )
+          );
+        }
+        addToast('Application withdrawn', 'info');
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
     },
-    [addToast]
+    [applications, addToast]
   );
 
   const updateSeekerProfile = useCallback(
-    (updates) => {
+    async (updates) => {
       if (!currentUser) return;
-      setUsers((prev) =>
-        prev.map((u) => (u.id === currentUser.id ? { ...u, ...updates } : u))
-      );
-      addToast('Profile updated — AI Match scores refreshed!', 'success');
+      try {
+        const res = await apiRequest('/api/auth/me', {
+          method: 'PUT',
+          body: updates,
+        });
+        setCurrentUser(res.user);
+        setUsers((prev) => prev.map((u) => (u.id === res.user.id ? res.user : u)));
+        addToast('Profile updated — AI Match scores refreshed!', 'success');
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
     },
     [currentUser, addToast]
   );
 
   // Employer Actions
   const createJob = useCallback(
-    (jobInput) => {
-      if (!currentUser || currentUser.role !== 'employer') return;
-      const newJob = {
-        id: `job-${Date.now()}`,
-        companyId: currentUser.companyId || 'comp-1',
-        postedAt: new Date().toISOString().slice(0, 10),
-        status: 'Pending Approval',
-        featured: false,
-        applicantsCount: 0,
-        ...jobInput,
-      };
-      setJobs((prev) => [newJob, ...prev]);
-      pushNotification({
-        role: 'admin',
-        userId: 'user-admin-1',
-        type: 'moderation',
-        title: 'New Job Awaiting Moderation',
-        message: `"${newJob.title}" was submitted for review.`,
-      });
-      addToast('Job posted and sent to Admin moderation queue!', 'success');
-      return newJob;
+    async (jobInput) => {
+      if (!currentUser || currentUser.role !== 'employer') return null;
+      try {
+        const res = await apiRequest('/api/jobs', {
+          method: 'POST',
+          body: jobInput,
+        });
+        setJobs((prev) => [res.job, ...prev]);
+        addToast('Job posted and sent to Admin moderation queue!', 'success');
+        return res.job;
+      } catch (err) {
+        addToast(err.message, 'error');
+        return null;
+      }
     },
-    [currentUser, pushNotification, addToast]
+    [currentUser, addToast]
   );
 
   const updateJob = useCallback(
-    (jobId, updates) => {
-      setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, ...updates } : j)));
-      addToast('Job posting updated', 'success');
+    async (jobId, updates) => {
+      try {
+        const res = await apiRequest(`/api/jobs/${jobId}`, {
+          method: 'PATCH',
+          body: updates,
+        });
+        setJobs((prev) => prev.map((j) => (j.id === jobId ? res.job : j)));
+        addToast('Job posting updated', 'success');
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
     },
     [addToast]
   );
 
   const updateApplicationStatus = useCallback(
-    (appId, status, interviewNote) => {
-      const targetApp = applications.find((a) => a.id === appId);
-      if (!targetApp) return;
-      const job = jobs.find((j) => j.id === targetApp.jobId);
-      const company = companies.find((c) => c.id === job?.companyId);
-
-      setApplications((prev) =>
-        prev.map((a) =>
-          a.id === appId
-            ? {
-                ...a,
-                status,
-                updatedAt: new Date().toISOString().slice(0, 10),
-                ...(interviewNote !== undefined ? { interviewNote } : {}),
-              }
-            : a
-        )
-      );
-
-      pushNotification({
-        role: 'seeker',
-        userId: targetApp.applicantId,
-        type: status === 'Shortlisted' ? 'shortlist' : 'interview',
-        title: `Application ${status} — ${company?.name || 'Employer'}`,
-        message: `Your application for "${job?.title}" is now marked as ${status}.`,
-      });
-      addToast(`Candidate moved to ${status}`, 'success');
+    async (appId, status, interviewNote) => {
+      try {
+        const res = await apiRequest(`/api/applications/${appId}/status`, {
+          method: 'PATCH',
+          body: { status, interviewNote },
+        });
+        setApplications((prev) => prev.map((a) => (a.id === appId ? res.application : a)));
+        addToast(`Candidate moved to ${status}`, 'success');
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
     },
-    [applications, jobs, companies, pushNotification, addToast]
+    [addToast]
   );
 
   const updateCompanyProfile = useCallback(
-    (companyId, updates) => {
-      setCompanies((prev) => prev.map((c) => (c.id === companyId ? { ...c, ...updates } : c)));
-      addToast('Company profile updated', 'success');
+    async (companyId, updates) => {
+      try {
+        const res = await apiRequest(`/api/companies/${companyId}`, {
+          method: 'PATCH',
+          body: updates,
+        });
+        setCompanies((prev) => prev.map((c) => (c.id === companyId ? res.company : c)));
+        addToast('Company profile updated', 'success');
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
     },
     [addToast]
   );
 
   // Admin Actions
   const adminModerateJob = useCallback(
-    (jobId, status) => {
-      const job = jobs.find((j) => j.id === jobId);
-      const company = companies.find((c) => c.id === job?.companyId);
-      setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, status } : j)));
-      if (company?.ownerId) {
-        pushNotification({
-          role: 'employer',
-          userId: company.ownerId,
-          type: 'moderation',
-          title: `Job Post ${status}`,
-          message: `Administrator marked "${job?.title}" as ${status}.`,
+    async (jobId, status) => {
+      try {
+        const res = await apiRequest(`/api/admin/jobs/${jobId}/moderate`, {
+          method: 'PATCH',
+          body: { status },
         });
+        setJobs((prev) => prev.map((j) => (j.id === jobId ? res.job : j)));
+        addToast(`Job post marked as ${status}`, status === 'Active' ? 'success' : 'warning');
+      } catch (err) {
+        addToast(err.message, 'error');
       }
-      addToast(`Job post marked as ${status}`, status === 'Active' ? 'success' : 'warning');
     },
-    [jobs, companies, pushNotification, addToast]
+    [addToast]
   );
 
   const adminDeleteJob = useCallback(
-    (jobId) => {
-      setJobs((prev) => prev.filter((j) => j.id !== jobId));
-      addToast('Job post permanently removed', 'info');
+    async (jobId) => {
+      try {
+        await apiRequest(`/api/admin/jobs/${jobId}`, { method: 'DELETE' });
+        setJobs((prev) => prev.filter((j) => j.id !== jobId));
+        setApplications((prev) => prev.filter((a) => a.jobId !== jobId));
+        addToast('Job post permanently removed', 'info');
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
     },
     [addToast]
   );
 
   const adminToggleUserStatus = useCallback(
-    (userId) => {
-      setUsers((prev) =>
-        prev.map((u) => {
-          if (u.id !== userId) return u;
-          const next = u.status === 'Active' ? 'Suspended' : 'Active';
-          addToast(`${u.name} is now ${next}`, next === 'Active' ? 'success' : 'warning');
-          return { ...u, status: next };
-        })
-      );
+    async (userId) => {
+      try {
+        const res = await apiRequest(`/api/admin/users/${userId}/status`, { method: 'PATCH' });
+        setUsers((prev) => prev.map((u) => (u.id === userId ? res.user : u)));
+        addToast(
+          `${res.user.name} is now ${res.user.status}`,
+          res.user.status === 'Active' ? 'success' : 'warning'
+        );
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
     },
     [addToast]
   );
 
   const adminToggleVerifyCompany = useCallback(
-    (companyId) => {
-      setCompanies((prev) =>
-        prev.map((c) => (c.id === companyId ? { ...c, verified: !c.verified } : c))
-      );
-      addToast('Company verification status updated', 'success');
+    async (companyId) => {
+      try {
+        const res = await apiRequest(`/api/admin/companies/${companyId}/verify`, {
+          method: 'PATCH',
+        });
+        setCompanies((prev) => prev.map((c) => (c.id === companyId ? res.company : c)));
+        addToast('Company verification status updated', 'success');
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
     },
     [addToast]
   );
 
   const adminAddCategory = useCallback(
-    (name, description) => {
+    async (name, description) => {
       if (!name.trim()) return;
-      setCategories((prev) => [
-        ...prev,
-        {
-          id: `cat-${Date.now()}`,
-          name: name.trim(),
-          description: description.trim() || 'Specialized job category',
-          icon: 'Briefcase',
-        },
-      ]);
-      addToast(`Category "${name}" added`, 'success');
+      try {
+        const res = await apiRequest('/api/admin/categories', {
+          method: 'POST',
+          body: { name: name.trim(), description: description.trim() },
+        });
+        setCategories((prev) => [...prev, res.category]);
+        addToast(`Category "${res.category.name}" added`, 'success');
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
     },
     [addToast]
   );
 
   const adminDeleteCategory = useCallback(
-    (catId) => {
-      setCategories((prev) => prev.filter((c) => c.id !== catId));
-      addToast('Category removed', 'info');
+    async (catId) => {
+      try {
+        await apiRequest(`/api/admin/categories/${catId}`, { method: 'DELETE' });
+        setCategories((prev) => prev.filter((c) => c.id !== catId));
+        addToast('Category removed', 'info');
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
     },
     [addToast]
   );
 
   const submitReport = useCallback(
-    ({ targetType, targetId, targetTitle, reason, severity = 'Medium' }) => {
-      const newRep = {
-        id: `rep-${Date.now()}`,
-        targetType,
-        targetId,
-        targetTitle,
-        reportedBy: currentUser?.name || 'Anonymous Visitor',
-        reason,
-        severity,
-        status: 'Open',
-        createdAt: new Date().toISOString().slice(0, 10),
-      };
-      setReports((prev) => [newRep, ...prev]);
-      pushNotification({
-        role: 'admin',
-        userId: 'user-admin-1',
-        type: 'report',
-        title: `New ${targetType} Report`,
-        message: `${targetTitle}: ${reason}`,
-      });
-      addToast('Report submitted to moderation team', 'success');
+    async ({ targetType, targetId, targetTitle, reason, severity = 'Medium' }) => {
+      try {
+        const res = await apiRequest('/api/reports', {
+          method: 'POST',
+          body: { targetType, targetId, targetTitle, reason, severity },
+        });
+        if (currentUser?.role === 'admin') {
+          setReports((prev) => [res.report, ...prev]);
+        }
+        addToast('Report submitted to moderation team', 'success');
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
     },
-    [currentUser, pushNotification, addToast]
+    [currentUser, addToast]
   );
 
   const adminResolveReport = useCallback(
-    (reportId, status) => {
-      setReports((prev) => prev.map((r) => (r.id === reportId ? { ...r, status } : r)));
-      addToast(`Report marked as ${status}`, 'success');
+    async (reportId, status) => {
+      try {
+        const res = await apiRequest(`/api/admin/reports/${reportId}`, {
+          method: 'PATCH',
+          body: { status },
+        });
+        setReports((prev) => prev.map((r) => (r.id === reportId ? res.report : r)));
+        addToast(`Report marked as ${status}`, 'success');
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
     },
     [addToast]
   );
 
-  // Notifications read state
+  // Notifications
   const roleNotifications = useMemo(() => {
     if (!currentUser) return [];
     return notifications.filter(
@@ -495,32 +595,41 @@ export function PortalProvider({ children }) {
     [roleNotifications]
   );
 
-  const markNotificationRead = useCallback((id) => {
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-  }, []);
+  const markNotificationRead = useCallback(
+    async (id) => {
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+      try {
+        await apiRequest(`/api/notifications/${id}/read`, { method: 'PATCH' });
+      } catch (err) {
+        addToast(err.message, 'error');
+      }
+    },
+    [addToast]
+  );
 
-  const markAllNotificationsRead = useCallback(() => {
+  const markAllNotificationsRead = useCallback(async () => {
     if (!currentUser) return;
-    setNotifications((prev) =>
-      prev.map((n) =>
-        n.userId === currentUser.id || n.role === currentUser.role ? { ...n, read: true } : n
-      )
-    );
-    addToast('All notifications marked as read', 'info');
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    try {
+      await apiRequest('/api/notifications/read-all', { method: 'PATCH' });
+      addToast('All notifications marked as read', 'info');
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
   }, [currentUser, addToast]);
 
-  // Derived AI Match helper for active seeker (or default showcase seeker when guest)
+  // Derived AI Match helper
   const activeSeekerSkills = useMemo(() => {
     if (currentUser?.role === 'seeker') return currentUser.skills || [];
-    const defaultSeeker = users.find((u) => u.id === 'user-seeker-1');
-    return defaultSeeker?.skills || [];
-  }, [currentUser, users]);
+    return GUEST_SHOWCASE_SKILLS;
+  }, [currentUser]);
 
   const activeSeekerSummary = useMemo(() => {
-    if (currentUser?.role === 'seeker') return `${currentUser.headline || ''} ${currentUser.bio || ''}`;
-    const defaultSeeker = users.find((u) => u.id === 'user-seeker-1');
-    return `${defaultSeeker?.headline || ''} ${defaultSeeker?.bio || ''}`;
-  }, [currentUser, users]);
+    if (currentUser?.role === 'seeker') {
+      return `${currentUser.headline || ''} ${currentUser.bio || ''}`;
+    }
+    return GUEST_SHOWCASE_SUMMARY;
+  }, [currentUser]);
 
   const getMatchForJob = useCallback(
     (job) => computeJobMatch(activeSeekerSkills, activeSeekerSummary, job),
@@ -542,6 +651,7 @@ export function PortalProvider({ children }) {
     toasts,
     addToast,
     dismissToast,
+    isLoading,
 
     // Auth
     currentUser,
@@ -549,6 +659,8 @@ export function PortalProvider({ children }) {
     loginWithEmail,
     registerAccount,
     logout,
+    forgotPassword,
+    resetPassword,
 
     // Data
     users,
@@ -588,6 +700,6 @@ export function PortalProvider({ children }) {
 
 export function usePortal() {
   const ctx = useContext(PortalContext);
-  if (!ctx) throw new Error('usePortal must be used within PortalProvider');
+  if (!ctx) throw new Error('usePortal must be used inside PortalProvider');
   return ctx;
 }

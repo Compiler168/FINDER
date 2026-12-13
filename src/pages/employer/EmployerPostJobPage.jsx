@@ -30,10 +30,10 @@ export function EmployerPostJobPage() {
     setSkillInput('');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!title.trim() || !description.trim()) return;
-    createJob({
+    const created = await createJob({
       title: title.trim(),
       category,
       type,
@@ -51,7 +51,7 @@ export function EmployerPostJobPage() {
         .map((r) => r.trim())
         .filter(Boolean),
     });
-    navigate('employer-jobs');
+    if (created) navigate('employer-jobs');
   };
 
   return (

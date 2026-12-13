@@ -53,9 +53,9 @@ export function JobDetailPage() {
       ? applications.find((a) => a.jobId === job.id && a.applicantId === currentUser.id)
       : null;
 
-  const handleApplySubmit = (e) => {
+  const handleApplySubmit = async (e) => {
     e.preventDefault();
-    const ok = applyToJob(job.id, coverNote);
+    const ok = await applyToJob(job.id, coverNote);
     if (ok) {
       setApplyOpen(false);
       setCoverNote('');
