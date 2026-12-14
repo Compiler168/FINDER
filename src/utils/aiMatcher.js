@@ -101,9 +101,12 @@ export function computeJobMatch(candidateSkills = [], candidateSummary = '', job
   };
 }
 
-export function formatSalary(min, max, currency = 'PKR', period = 'mo') {
+export function formatSalary(min, max, currency = 'GBP', period = 'mo') {
   if (!min && !max) return 'Competitive';
   const fmt = (val) => {
+    if (currency === 'GBP') {
+      return `£${Math.round(val).toLocaleString('en-GB')}`;
+    }
     if (currency === 'USD') {
       return val >= 1000 ? `$${Math.round(val / 1000)}k` : `$${val}`;
     }

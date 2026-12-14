@@ -806,7 +806,7 @@ export function HomePage() {
                 quote:
                   'We moved our entire hiring pipeline onto Finder. Candidates arrive with complete profiles and we can shortlist top fits in half the time.',
                 name: 'Adnan Arif',
-                role: 'Engineering Talent Lead, NovaPulse',
+                role: 'Engineering Talent Lead, Muzamil Tech Ltd',
                 accent: 'border-t-[#D97706]',
               },
             ].map((t, idx) => (

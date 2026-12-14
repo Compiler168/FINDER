@@ -27,8 +27,8 @@ export function CVBuilderPage() {
     fullName: seed?.name || 'Muhammad Waqar Akram',
     headline: seed?.headline || 'Frontend Engineer & React.js Developer',
     email: seed?.email || 'waqar@finder.dev',
-    phone: seed?.phone || '+92 301 4829104',
-    location: seed?.location || 'Lahore, Pakistan',
+    phone: seed?.phone || '+44 7700 900123',
+    location: seed?.location || 'Wolverhampton, United Kingdom',
     summary:
       seed?.bio ||
       'Computer Science student & Frontend Engineer focused on building clean, accessible, responsive web applications.',

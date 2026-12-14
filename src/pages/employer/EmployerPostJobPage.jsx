@@ -10,10 +10,10 @@ export function EmployerPostJobPage() {
   const [category, setCategory] = useState(categories[0]?.name || 'Software Engineering');
   const [type, setType] = useState('Full-time');
   const [workMode, setWorkMode] = useState('Hybrid');
-  const [location, setLocation] = useState('Lahore, Pakistan');
-  const [currency, setCurrency] = useState('PKR');
-  const [salaryMin, setSalaryMin] = useState(150000);
-  const [salaryMax, setSalaryMax] = useState(250000);
+  const [location, setLocation] = useState('Wolverhampton, United Kingdom');
+  const [currency, setCurrency] = useState('GBP');
+  const [salaryMin, setSalaryMin] = useState(420);
+  const [salaryMax, setSalaryMax] = useState(700);
   const [experienceLevel, setExperienceLevel] = useState('Mid-Level');
   const [deadline, setDeadline] = useState('2027-02-15');
   const [description, setDescription] = useState('');
@@ -155,8 +155,8 @@ export function EmployerPostJobPage() {
                 onChange={(e) => setCurrency(e.target.value)}
                 className="input-field w-24"
               >
-                <option value="PKR">PKR</option>
-                <option value="USD">USD</option>
+                <option value="GBP">GBP (£)</option>
+                <option value="USD">USD ($)</option>
               </select>
               <input
                 type="number"

@@ -48,6 +48,9 @@ export const updateCompany = asyncHandler(async (req, res) => {
   if (typeof updates.tagline === 'string') company.tagline = updates.tagline.trim().slice(0, 220);
   if (typeof updates.industry === 'string') company.industry = updates.industry.trim().slice(0, 100);
   if (typeof updates.location === 'string') company.location = updates.location.trim().slice(0, 120);
+  if (typeof updates.companyNumber === 'string') {
+    company.companyNumber = updates.companyNumber.trim().slice(0, 30);
+  }
   if (typeof updates.size === 'string') company.size = updates.size.trim().slice(0, 60);
   if (typeof updates.founded === 'string') company.founded = updates.founded.trim().slice(0, 10);
   if (typeof updates.website === 'string') company.website = updates.website.trim().slice(0, 250);

@@ -56,7 +56,7 @@ export const register = asyncHandler(async (req, res) => {
         : validRole === 'employer'
           ? 'Hiring Manager'
           : 'Job Seeker',
-    location: 'Pakistan',
+    location: 'United Kingdom',
     skills: validRole === 'seeker' ? ['JavaScript', 'React.js', 'Communication'] : [],
   });
 
@@ -71,7 +71,7 @@ export const register = asyncHandler(async (req, res) => {
       name: cName,
       tagline: 'Growing team hiring via Finder',
       industry: 'Technology',
-      location: 'Lahore, Pakistan',
+      location: 'Wolverhampton, United Kingdom',
       size: '10–50 employees',
       founded: String(new Date().getFullYear()),
       website: 'https://example.com',

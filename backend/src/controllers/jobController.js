@@ -140,7 +140,7 @@ export const createJob = asyncHandler(async (req, res) => {
     location,
     salaryMin,
     salaryMax,
-    currency: String(body.currency || 'PKR').trim().slice(0, 10),
+    currency: String(body.currency || 'GBP').trim().slice(0, 10),
     experienceLevel,
     requiredSkills: sanitizeStringArray(body.requiredSkills, 30, 60),
     deadline,

@@ -19,7 +19,7 @@ export function JobsPage() {
   const [workMode, setWorkMode] = useState('All');
   const [jobType, setJobType] = useState('All');
   const [experience, setExperience] = useState('All');
-  const [minSalaryPkr, setMinSalaryPkr] = useState(0);
+  const [minSalaryGbp, setMinSalaryGbp] = useState(0);
   const [sortBy, setSortBy] = useState(currentUser?.role === 'seeker' ? 'relevance' : 'latest');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
@@ -38,7 +38,7 @@ export function JobsPage() {
     setWorkMode('All');
     setJobType('All');
     setExperience('All');
-    setMinSalaryPkr(0);
+    setMinSalaryGbp(0);
     setSortBy('latest');
     setSearchPrefill({ query: '', location: '', category: '' });
   };
@@ -46,6 +46,12 @@ export function JobsPage() {
   const filteredJobs = useMemo(() => {
     const q = query.trim().toLowerCase();
     const loc = location.trim().toLowerCase();
+    const toGbp = (j) => {
+      const val = j.salaryMax || 0;
+      if (j.currency === 'USD') return val * 0.79;
+      if (j.currency === 'PKR') return val / 357.5;
+      return val;
+    };
 
     const list = jobs
       .filter((j) => j.status === 'Active')
@@ -61,9 +67,8 @@ export function JobsPage() {
         if (workMode !== 'All' && j.workMode !== workMode) return false;
         if (jobType !== 'All' && j.type !== jobType) return false;
         if (experience !== 'All' && j.experienceLevel !== experience) return false;
-        if (minSalaryPkr > 0) {
-          const approxPkr = j.currency === 'USD' ? (j.salaryMax || 0) * 278 : j.salaryMax || 0;
-          if (approxPkr < minSalaryPkr) return false;
+        if (minSalaryGbp > 0 && toGbp(j) < minSalaryGbp) {
+          return false;
         }
         return true;
       })
@@ -77,12 +82,17 @@ export function JobsPage() {
     } else if (sortBy === 'latest') {
       list.sort((a, b) => new Date(b.job.postedAt) - new Date(a.job.postedAt));
     } else if (sortBy === 'salary') {
-      const toPkr = (j) => (j.currency === 'USD' ? (j.salaryMax || 0) * 278 : j.salaryMax || 0);
-      list.sort((a, b) => toPkr(b.job) - toPkr(a.job));
+      const toGbpSort = (j) => {
+        const val = j.salaryMax || 0;
+        if (j.currency === 'USD') return val * 0.79;
+        if (j.currency === 'PKR') return val / 357.5;
+        return val;
+      };
+      list.sort((a, b) => toGbpSort(b.job) - toGbpSort(a.job));
     }
 
     return list;
-  }, [jobs, query, location, category, workMode, jobType, experience, minSalaryPkr, sortBy, getMatchForJob]);
+  }, [jobs, query, location, category, workMode, jobType, experience, minSalaryGbp, sortBy, getMatchForJob]);
 
   const filterPanel = (
     <div className="panel-card p-5 space-y-5">
@@ -185,16 +195,16 @@ export function JobsPage() {
             Min Salary
           </label>
           <span className="font-mono text-xs text-[#1D4ED8] font-semibold">
-            {minSalaryPkr === 0 ? 'Any' : `PKR ${Math.round(minSalaryPkr / 1000)}k+`}
+            {minSalaryGbp === 0 ? 'Any' : `£${minSalaryGbp.toLocaleString('en-GB')}+`}
           </span>
         </div>
         <input
           type="range"
           min={0}
-          max={350000}
-          step={25000}
-          value={minSalaryPkr}
-          onChange={(e) => setMinSalaryPkr(Number(e.target.value))}
+          max={1200}
+          step={100}
+          value={minSalaryGbp}
+          onChange={(e) => setMinSalaryGbp(Number(e.target.value))}
           className="w-full accent-[#0D9488] cursor-pointer"
         />
       </div>

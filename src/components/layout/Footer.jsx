@@ -130,19 +130,22 @@ export function Footer() {
                 <Mail className="h-4 w-4 text-[#FBBF24] shrink-0" />
                 <span>hello@finderportal.com</span>
               </li>
-              <li className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-[#5EEAD4] shrink-0" />
-                <span>Lahore · Karachi · Islamabad</span>
+              <li className="flex items-start gap-2">
+                <MapPin className="h-4 w-4 text-[#5EEAD4] shrink-0 mt-0.5" />
+                <span>Office 2506, 85 Dunstall Hill, Wolverhampton, WV6 0SR, United Kingdom</span>
               </li>
             </ul>
             <p className="text-xs text-[#94A3B8] pt-1">
-              Support hours: Mon–Fri, 9:00 AM – 6:00 PM PKT
+              Support hours: Mon–Fri, 9:00 AM – 6:00 PM GMT/BST
             </p>
           </div>
         </div>
 
         <div className="mt-10 pt-6 border-t border-[#1E3356] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#94A3B8]">
-          <p>© {new Date().getFullYear()} Finder Professional Job Portal. All rights reserved.</p>
+          <p>
+            © {new Date().getFullYear()} Muzamil Tech Ltd (Company No. 17617102). All rights
+            reserved.
+          </p>
           <div className="flex items-center gap-4">
             <button onClick={() => scrollToSection('about-section')} className="hover:text-[#F8FAFC]">
               About

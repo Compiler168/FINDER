@@ -22,7 +22,7 @@ const jobSchema = new mongoose.Schema(
     location: { type: String, required: true, trim: true, maxlength: 120 },
     salaryMin: { type: Number, min: 0, default: 0 },
     salaryMax: { type: Number, min: 0, default: 0 },
-    currency: { type: String, trim: true, default: 'PKR', maxlength: 10 },
+    currency: { type: String, trim: true, default: 'GBP', maxlength: 10 },
     experienceLevel: {
       type: String,
       enum: ['Fresher', 'Junior', 'Mid-Level', 'Mid-Senior', 'Senior', 'Lead'],

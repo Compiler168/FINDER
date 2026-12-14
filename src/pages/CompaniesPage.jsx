@@ -147,6 +147,9 @@ export function CompanyDetailPage() {
                       Verified Employer
                     </Badge>
                   )}
+                  {company.companyNumber && (
+                    <Badge variant="slate">Company No. {company.companyNumber}</Badge>
+                  )}
                 </div>
                 <p className="text-sm text-[#3B4F6B] mt-1">{company.tagline}</p>
               </div>
