@@ -128,7 +128,7 @@ export function Footer() {
             <ul className="space-y-2.5 text-sm text-[#CBD5E1]">
               <li className="flex items-center gap-2">
                 <Mail className="h-4 w-4 text-[#FBBF24] shrink-0" />
-                <span>hello@finderportal.com</span>
+                <span>muzamil.tech.uk@gmail.com</span>
               </li>
               <li className="flex items-start gap-2">
                 <MapPin className="h-4 w-4 text-[#5EEAD4] shrink-0 mt-0.5" />
